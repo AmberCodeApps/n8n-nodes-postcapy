@@ -1,0 +1,67 @@
+{
+  "name": "n8n-nodes-postcapy",
+  "version": "0.1.0",
+  "description": "n8n community node for Postcapy: schedule and publish social media posts, manage and generate media, find free posting slots, read analytics, and trigger workflows on Postcapy webhooks.",
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "postcapy",
+    "social media",
+    "scheduler",
+    "instagram",
+    "tiktok",
+    "linkedin",
+    "x",
+    "threads",
+    "bluesky",
+    "pinterest"
+  ],
+  "license": "MIT",
+  "homepage": "https://postcapy.com/docs/n8n",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AmberCodeApps/n8n-nodes-postcapy.git"
+  },
+  "author": {
+    "name": "Postcapy",
+    "email": "hello@postcapy.com"
+  },
+  "scripts": {
+    "build": "n8n-node build",
+    "build:watch": "tsc --watch",
+    "dev": "n8n-node dev",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix",
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run build",
+    "prepack": "npm run build"
+  },
+  "files": [
+    "dist/credentials/*.js",
+    "dist/nodes/**/*.js",
+    "dist/nodes/**/*.json",
+    "dist/nodes/**/*.svg"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/PostcapyApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Postcapy/Postcapy.node.js",
+      "dist/nodes/Postcapy/PostcapyTrigger.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "^0.23.0",
+    "eslint": "9.32.0",
+    "prettier": "3.6.2",
+    "release-it": "^19.0.4",
+    "typescript": "5.9.2"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}

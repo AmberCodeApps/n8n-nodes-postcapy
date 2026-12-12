@@ -1,0 +1,18 @@
+{
+	"node": "n8n-nodes-postcapy.postcapy",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Marketing & Content", "Communication"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://postcapy.com/settings/developers?preset=n8n"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://postcapy.com/docs/n8n"
+			}
+		]
+	}
+}
