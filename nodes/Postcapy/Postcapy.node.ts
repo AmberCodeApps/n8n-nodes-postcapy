@@ -3,6 +3,7 @@ import type {
 	IExecuteFunctions,
 	ILoadOptionsFunctions,
 	INodeExecutionData,
+	INodeProperties,
 	INodePropertyOptions,
 	INodeType,
 	INodeTypeDescription,
@@ -17,15 +18,34 @@ import {
 	parseJsonArray,
 	parseJsonObject,
 	postcapyApiRequest,
-	postcapyCursorRequestAll,
+	postcapyCursorRequest,
 	toIdList,
 } from './GenericFunctions';
+
+const idempotencyKeyField: INodeProperties = {
+	displayName: 'Idempotency Key',
+	name: 'idempotencyKey',
+	type: 'string',
+	default: '',
+	description:
+		'Optional custom Idempotency-Key header. Leave empty to auto-generate one from the workflow execution and item.',
+};
+
+const channelFilter: INodeProperties = {
+	displayName: 'Channel Names or IDs',
+	name: 'channelIds',
+	type: 'multiOptions',
+	typeOptions: { loadOptionsMethod: 'getChannels' },
+	default: [],
+	description:
+		'Leave empty to include all channels. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+};
 
 export class Postcapy implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Postcapy',
 		name: 'postcapy',
-		icon: 'file:postcapy.svg',
+		icon: { light: 'file:postcapy.svg', dark: 'file:postcapy.dark.svg' },
 		group: ['output'],
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
@@ -133,8 +153,14 @@ export class Postcapy implements INodeType {
 				displayName: 'Input Mode',
 				name: 'inputMode',
 				type: 'options',
+				required: true,
 				displayOptions: { show: { resource: ['post'], operation: ['create'] } },
 				options: [
+					{
+						name: 'Media Only',
+						value: 'media',
+						description: 'Attach media without a caption using Additional Fields',
+					},
 					{
 						name: 'Raw JSON',
 						value: 'json',
@@ -155,7 +181,7 @@ export class Postcapy implements INodeType {
 				typeOptions: { loadOptionsMethod: 'getChannels' },
 				required: true,
 				default: [],
-				displayOptions: { show: { resource: ['post'], operation: ['create'], inputMode: ['simple'] } },
+				displayOptions: { show: { resource: ['post'], operation: ['create'], inputMode: ['simple', 'media'] } },
 				description:
 					'Channels to post to. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 			},
@@ -163,13 +189,14 @@ export class Postcapy implements INodeType {
 				displayName: 'Action',
 				name: 'postAction',
 				type: 'options',
-				displayOptions: { show: { resource: ['post'], operation: ['create'], inputMode: ['simple'] } },
+				required: true,
+				displayOptions: { show: { resource: ['post'], operation: ['create'], inputMode: ['simple', 'media'] } },
 				options: [
 					{ name: 'Publish Now', value: 'publish' },
 					{ name: 'Save as Draft', value: 'draft' },
 					{ name: 'Schedule', value: 'schedule' },
 				],
-				default: 'schedule',
+				default: 'draft',
 			},
 			{
 				displayName: 'Scheduled At',
@@ -181,7 +208,7 @@ export class Postcapy implements INodeType {
 					show: {
 						resource: ['post'],
 						operation: ['create'],
-						inputMode: ['simple'],
+						inputMode: ['simple', 'media'],
 						postAction: ['schedule'],
 					},
 				},
@@ -192,10 +219,11 @@ export class Postcapy implements INodeType {
 				displayName: 'Text',
 				name: 'text',
 				type: 'string',
+				required: true,
 				typeOptions: { rows: 5 },
 				default: '',
 				displayOptions: { show: { resource: ['post'], operation: ['create'], inputMode: ['simple'] } },
-				description: 'Post text. Required when publishing or scheduling unless media alone is allowed.',
+				description: 'Post caption or opening text for a thread',
 			},
 			{
 				displayName: 'Additional Fields',
@@ -203,16 +231,9 @@ export class Postcapy implements INodeType {
 				type: 'collection',
 				placeholder: 'Add Field',
 				default: {},
-				displayOptions: { show: { resource: ['post'], operation: ['create'], inputMode: ['simple'] } },
+				displayOptions: { show: { resource: ['post'], operation: ['create'], inputMode: ['simple', 'media'] } },
 				options: [
-					{
-						displayName: 'Idempotency Key',
-						name: 'idempotencyKey',
-						type: 'string',
-						default: '',
-						description:
-							'Optional custom Idempotency-Key header (max 200 chars: letters, digits, . _ : -). Leave empty to auto-generate one from the workflow execution and item.',
-					},
+					idempotencyKeyField,
 					{
 						displayName: 'Media IDs',
 						name: 'mediaIds',
@@ -290,15 +311,13 @@ export class Postcapy implements INodeType {
 				displayOptions: { show: { resource: ['post'], operation: ['create'], inputMode: ['json'] } },
 			},
 			{
-				displayName: 'Idempotency Key',
-				name: 'jsonIdempotencyKey',
-				type: 'string',
-				default: '',
-				displayOptions: {
-					show: { resource: ['post'], operation: ['create'], inputMode: ['json'] },
-				},
-				description:
-					'Optional custom Idempotency-Key header. Leave empty to auto-generate one from the workflow execution and item.',
+				displayName: 'Additional Options',
+				name: 'jsonOptions',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
+				displayOptions: { show: { resource: ['post'], operation: ['create'], inputMode: ['json'] } },
+				options: [idempotencyKeyField],
 			},
 			{
 				displayName: 'Posts (JSON Array)',
@@ -312,13 +331,13 @@ export class Postcapy implements INodeType {
 					'Array of 1 to 40 single-channel post objects (`channel_id`, `text`, optional `scheduled_at`, optional `media_ids`). Omit `scheduled_at` to save a draft.',
 			},
 			{
-				displayName: 'Idempotency Key',
-				name: 'batchIdempotencyKey',
-				type: 'string',
-				default: '',
+				displayName: 'Additional Options',
+				name: 'batchOptions',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
 				displayOptions: { show: { resource: ['post'], operation: ['createBatch'] } },
-				description:
-					'Optional custom Idempotency-Key header. Leave empty to auto-generate one from the workflow execution and item.',
+				options: [idempotencyKeyField],
 			},
 			{
 				displayName: 'Post ID',
@@ -394,7 +413,7 @@ export class Postcapy implements INodeType {
 			},
 			{
 				displayName: 'Summary Only',
-				name: 'summaryOnly',
+				name: 'simplify',
 				type: 'boolean',
 				default: false,
 				displayOptions: { show: { resource: ['post'], operation: ['getAll'] } },
@@ -475,16 +494,6 @@ export class Postcapy implements INodeType {
 					'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 			},
 			{
-				displayName: 'Channel Names or IDs',
-				name: 'slotChannelIds',
-				type: 'multiOptions',
-				typeOptions: { loadOptionsMethod: 'getChannels' },
-				default: [],
-				displayOptions: { show: { resource: ['channel'], operation: ['findNextSlot', 'listFreeSlots'] } },
-				description:
-					'Channels to check for open posting slots. Leave empty to check all channels. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-			},
-			{
 				displayName: 'From',
 				name: 'slotsFrom',
 				type: 'dateTime',
@@ -503,21 +512,41 @@ export class Postcapy implements INodeType {
 				description: 'End of the date range (ISO-8601, at most 62 days after From)',
 			},
 			{
-				displayName: 'After',
-				name: 'after',
-				type: 'dateTime',
-				default: '',
-				displayOptions: { show: { resource: ['channel'], operation: ['findNextSlot'] } },
-				description: 'Only return slots after this time. Leave empty for now.',
-			},
-			{
 				displayName: 'Slot Count',
 				name: 'slotLimit',
 				type: 'number',
+				required: true,
 				typeOptions: { minValue: 1, maxValue: 20 },
 				default: 1,
 				displayOptions: { show: { resource: ['channel'], operation: ['findNextSlot'] } },
 				description: 'How many upcoming free slots to return',
+			},
+			{
+				displayName: 'Additional Options',
+				name: 'slotOptions',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
+				displayOptions: { show: { resource: ['channel'], operation: ['findNextSlot'] } },
+				options: [
+					{
+						displayName: 'After',
+						name: 'after',
+						type: 'dateTime',
+						default: '',
+						description: 'Only return slots after this time. Leave empty for now.',
+					},
+					channelFilter,
+				],
+			},
+			{
+				displayName: 'Additional Options',
+				name: 'slotOptions',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
+				displayOptions: { show: { resource: ['channel'], operation: ['listFreeSlots'] } },
+				options: [channelFilter],
 			},
 
 			// ---------------- Media ----------------
@@ -677,19 +706,10 @@ export class Postcapy implements INodeType {
 				displayOptions: { show: { resource: ['analytics'], operation: ['post'] } },
 			},
 			{
-				displayName: 'Channel Names or IDs',
-				name: 'topPostsChannelIds',
-				type: 'multiOptions',
-				typeOptions: { loadOptionsMethod: 'getChannels' },
-				default: [],
-				displayOptions: { show: { resource: ['analytics'], operation: ['topPosts'] } },
-				description:
-					'Optionally limit top posts to specific channels. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-			},
-			{
 				displayName: 'Limit',
 				name: 'topPostsLimit',
 				type: 'number',
+				required: true,
 				typeOptions: { minValue: 1, maxValue: 50 },
 				default: 10,
 				displayOptions: { show: { resource: ['analytics'], operation: ['topPosts'] } },
@@ -699,6 +719,7 @@ export class Postcapy implements INodeType {
 				displayName: 'Window',
 				name: 'window',
 				type: 'options',
+				required: true,
 				options: [
 					{ name: 'Last 7 Days', value: 7 },
 					{ name: 'Last 30 Days', value: 30 },
@@ -707,13 +728,22 @@ export class Postcapy implements INodeType {
 				default: 30,
 				displayOptions: { show: { resource: ['analytics'] } },
 			},
+			{
+				displayName: 'Additional Options',
+				name: 'topPostsOptions',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
+				displayOptions: { show: { resource: ['analytics'], operation: ['topPosts'] } },
+				options: [channelFilter],
+			},
 		],
 	};
 
 	methods = {
 		loadOptions: {
 			async getChannels(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
-				const channels = await postcapyCursorRequestAll.call(this, '/channels');
+				const channels = await postcapyCursorRequest.call(this, '/channels');
 
 				return channels
 					.filter((channel) => channel.disabled !== true)
@@ -741,7 +771,7 @@ export class Postcapy implements INodeType {
 					result = await createPost.call(this, i);
 				} else if (resource === 'post' && operation === 'createBatch') {
 					const rawPosts = this.getNodeParameter('batchPosts', i);
-					const customKey = this.getNodeParameter('batchIdempotencyKey', i, '') as string;
+					const customKey = this.getNodeParameter('batchOptions.idempotencyKey', i, '') as string;
 					const posts = parseJsonArray(rawPosts);
 
 					if (posts.length === 0) {
@@ -768,7 +798,7 @@ export class Postcapy implements INodeType {
 						postcapyApiRequest.call(this, 'GET', `/posts/${encodeURIComponent(postId)}/deliveries`),
 					);
 				} else if (resource === 'post' && operation === 'getAll') {
-					const summaryOnly = this.getNodeParameter('summaryOnly', i) as boolean;
+					const summaryOnly = this.getNodeParameter('simplify', i) as boolean;
 					const path = summaryOnly ? '/posts/summaries' : '/posts';
 					const filters = this.getNodeParameter('filters', i) as IDataObject;
 					const qs: IDataObject = { ...filters };
@@ -781,13 +811,7 @@ export class Postcapy implements INodeType {
 						}
 					}
 
-					if (this.getNodeParameter('returnAll', i) as boolean) {
-						result = await postcapyCursorRequestAll.call(this, path, qs);
-					} else {
-						const limit = this.getNodeParameter('limit', i) as number;
-						const response = await postcapyApiRequest.call(this, 'GET', path, { qs: { ...qs, limit } });
-						result = (response.data as IDataObject[]) ?? [];
-					}
+					result = await postcapyCursorRequest.call(this, path, qs, resultLimit(this, i));
 				} else if (resource === 'post' && operation === 'update') {
 					const postId = this.getNodeParameter('postId', i) as string;
 					const updateFields = this.getNodeParameter('updateFields', i) as IDataObject;
@@ -815,13 +839,7 @@ export class Postcapy implements INodeType {
 						}),
 					);
 				} else if (resource === 'channel' && operation === 'getAll') {
-					if (this.getNodeParameter('returnAll', i) as boolean) {
-						result = await postcapyCursorRequestAll.call(this, '/channels');
-					} else {
-						const limit = this.getNodeParameter('limit', i) as number;
-						const response = await postcapyApiRequest.call(this, 'GET', '/channels', { qs: { limit } });
-						result = (response.data as IDataObject[]) ?? [];
-					}
+					result = await postcapyCursorRequest.call(this, '/channels', {}, resultLimit(this, i));
 				} else if (resource === 'channel' && operation === 'get') {
 					const channelId = this.getNodeParameter('channelId', i) as string;
 					result = await unwrap(
@@ -833,8 +851,8 @@ export class Postcapy implements INodeType {
 						postcapyApiRequest.call(this, 'GET', `/channels/${encodeURIComponent(channelId)}/schema`),
 					);
 				} else if (resource === 'channel' && operation === 'findNextSlot') {
-					const channelIds = toIdList(this.getNodeParameter('slotChannelIds', i));
-					const after = this.getNodeParameter('after', i, '') as string;
+					const channelIds = toIdList(this.getNodeParameter('slotOptions.channelIds', i, []));
+					const after = this.getNodeParameter('slotOptions.after', i, '') as string;
 					const limit = this.getNodeParameter('slotLimit', i, 1) as number;
 					const qs: IDataObject = { limit };
 
@@ -848,7 +866,7 @@ export class Postcapy implements INodeType {
 
 					result = await unwrap(postcapyApiRequest.call(this, 'GET', '/free-slots/next', { qs }));
 				} else if (resource === 'channel' && operation === 'listFreeSlots') {
-					const channelIds = toIdList(this.getNodeParameter('slotChannelIds', i));
+					const channelIds = toIdList(this.getNodeParameter('slotOptions.channelIds', i, []));
 					const from = new Date(this.getNodeParameter('slotsFrom', i) as string).toISOString();
 					const to = new Date(this.getNodeParameter('slotsTo', i) as string).toISOString();
 					const qs: IDataObject = { from, to };
@@ -861,15 +879,7 @@ export class Postcapy implements INodeType {
 				} else if (resource === 'media' && operation === 'getAll') {
 					const filters = this.getNodeParameter('mediaFilters', i) as IDataObject;
 
-					if (this.getNodeParameter('returnAll', i) as boolean) {
-						result = await postcapyCursorRequestAll.call(this, '/media', filters, 50);
-					} else {
-						const limit = Math.min(50, this.getNodeParameter('limit', i) as number);
-						const response = await postcapyApiRequest.call(this, 'GET', '/media', {
-							qs: { ...filters, limit },
-						});
-						result = (response.data as IDataObject[]) ?? [];
-					}
+					result = await postcapyCursorRequest.call(this, '/media', filters, resultLimit(this, i));
 				} else if (resource === 'media' && operation === 'upload') {
 					const binaryPropertyName = this.getNodeParameter('binaryPropertyName', i) as string;
 					const binary = this.helpers.assertBinaryData(i, binaryPropertyName);
@@ -938,7 +948,7 @@ export class Postcapy implements INodeType {
 				} else if (resource === 'analytics' && operation === 'topPosts') {
 					const window = this.getNodeParameter('window', i) as number;
 					const limit = this.getNodeParameter('topPostsLimit', i) as number;
-					const channelIds = toIdList(this.getNodeParameter('topPostsChannelIds', i));
+					const channelIds = toIdList(this.getNodeParameter('topPostsOptions.channelIds', i, []));
 					const qs: IDataObject = { window, limit };
 
 					if (channelIds.length > 0) {
@@ -981,6 +991,12 @@ export class Postcapy implements INodeType {
 	}
 }
 
+function resultLimit(context: IExecuteFunctions, itemIndex: number): number {
+	return context.getNodeParameter('returnAll', itemIndex)
+		? Infinity
+		: (context.getNodeParameter('limit', itemIndex) as number);
+}
+
 async function unwrap(response: Promise<IDataObject>): Promise<IDataObject> {
 	const body = await response;
 
@@ -1006,7 +1022,7 @@ async function createPost(this: IExecuteFunctions, itemIndex: number): Promise<I
 
 	if (inputMode === 'json') {
 		const raw = this.getNodeParameter('jsonBody', itemIndex);
-		const customKey = this.getNodeParameter('jsonIdempotencyKey', itemIndex, '') as string;
+		const customKey = this.getNodeParameter('jsonOptions.idempotencyKey', itemIndex, '') as string;
 		const headers = { 'Idempotency-Key': idempotencyKeyFor(this, itemIndex, ':post', customKey) };
 		const body = (typeof raw === 'string' ? JSON.parse(raw) : raw) as IDataObject;
 
@@ -1015,7 +1031,7 @@ async function createPost(this: IExecuteFunctions, itemIndex: number): Promise<I
 
 	const channelIds = toIdList(this.getNodeParameter('channelIds', itemIndex));
 	const action = this.getNodeParameter('postAction', itemIndex) as string;
-	const text = this.getNodeParameter('text', itemIndex) as string;
+	const text = inputMode === 'media' ? '' : (this.getNodeParameter('text', itemIndex) as string);
 	const additional = this.getNodeParameter('additionalFields', itemIndex) as IDataObject;
 	const customKey = typeof additional.idempotencyKey === 'string' ? additional.idempotencyKey : '';
 	const headers = { 'Idempotency-Key': idempotencyKeyFor(this, itemIndex, ':post', customKey) };
@@ -1026,6 +1042,10 @@ async function createPost(this: IExecuteFunctions, itemIndex: number): Promise<I
 
 	const mediaIds = toIdList(additional.mediaIds);
 	const mediaUrls = toIdList(additional.mediaUrls);
+
+	if (inputMode === 'media' && mediaIds.length === 0 && mediaUrls.length === 0) {
+		throw new NodeOperationError(this.getNode(), 'Add media IDs or URLs under Additional Fields', { itemIndex });
+	}
 
 	for (const [index, url] of mediaUrls.entries()) {
 		const media = await importMedia.call(this, url, itemIndex, `:media:${index}`);

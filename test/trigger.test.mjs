@@ -119,3 +119,26 @@ test('only signed requests can enter the workflow, using the original JSON bytes
 	const accepted = await trigger.webhook.call(ctx);
 	assert.equal(accepted.workflowData[0][0].json.event, 'post.published');
 });
+
+test('activation restricts the subscription to the selected channels and reuses it', async () => {
+	let subscription;
+	const ctx = context({}, ({ method, body }) => {
+		if (method === 'POST') {
+			subscription = { ...body, id: 'scoped' };
+			return { data: { ...subscription, secret: 'whsec_example' } };
+		}
+
+		assert.equal(method, 'GET');
+		return { data: [subscription], links: { next: null } };
+	});
+	ctx.getNodeParameter = (key) => ({
+		events: ['post.published'],
+		options: { channelIds: ['channel-1'] },
+	})[key];
+
+	await hooks.create.call(ctx);
+
+	assert.equal(subscription.all_channels, false);
+	assert.deepEqual(subscription.channel_ids, ['channel-1']);
+	assert.equal(await hooks.checkExists.call(ctx), true);
+});

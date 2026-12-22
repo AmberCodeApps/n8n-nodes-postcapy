@@ -71,23 +71,24 @@ export async function postcapyApiRequest(
 /**
  * Follows cursor pagination (`links.next`) used across all `/api/v1` list endpoints.
  */
-export async function postcapyCursorRequestAll(
+export async function postcapyCursorRequest(
 	this: PostcapyRequestContext,
 	path: string,
 	qs: IDataObject = {},
-	pageLimit = 100,
+	limit = Infinity,
 ): Promise<IDataObject[]> {
+	const pageSize = path === '/media' ? 50 : 100;
 	const items: IDataObject[] = [];
 	let cursor: string | null = null;
 
 	do {
 		const response: IDataObject = await postcapyApiRequest.call(this, 'GET', path, {
-			qs: { ...qs, limit: pageLimit, ...(cursor !== null ? { cursor } : {}) },
+			qs: { ...qs, limit: Math.min(pageSize, limit - items.length), ...(cursor !== null ? { cursor } : {}) },
 		});
 		items.push(...((response.data as IDataObject[]) ?? []));
 		const links = (response.links as IDataObject | undefined) ?? {};
 		cursor = typeof links.next === 'string' && links.next !== '' ? links.next : null;
-	} while (cursor !== null);
+	} while (cursor !== null && items.length < limit);
 
 	return items;
 }

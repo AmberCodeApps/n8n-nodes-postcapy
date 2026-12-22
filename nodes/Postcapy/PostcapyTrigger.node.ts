@@ -10,7 +10,7 @@ import type {
 } from 'n8n-workflow';
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
-import { postcapyApiRequest, postcapyCursorRequestAll, toIdList } from './GenericFunctions';
+import { postcapyApiRequest, postcapyCursorRequest, toIdList } from './GenericFunctions';
 import {
 	buildWebhookOutputPayload,
 	extractPostcapyWebhookHeaders,
@@ -51,7 +51,7 @@ export class PostcapyTrigger implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Postcapy Trigger',
 		name: 'postcapyTrigger',
-		icon: 'file:postcapy.svg',
+		icon: { light: 'file:postcapy.svg', dark: 'file:postcapy.dark.svg' },
 		group: ['trigger'],
 		version: 1,
 		subtitle: '={{$parameter["events"].join(", ")}}',
@@ -112,21 +112,21 @@ export class PostcapyTrigger implements INodeType {
 				description: 'Postcapy events that trigger this workflow',
 			},
 			{
-				displayName: 'Channel Names or IDs',
-				name: 'channelIds',
-				type: 'multiOptions',
-				typeOptions: { loadOptionsMethod: 'getChannels' },
-				default: [],
-				description:
-					'Optionally limit events to specific channels. Leave empty for all channels. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-			},
-			{
 				displayName: 'Options',
 				name: 'options',
 				type: 'collection',
 				placeholder: 'Add Option',
 				default: {},
 				options: [
+					{
+						displayName: 'Channel Names or IDs',
+						name: 'channelIds',
+						type: 'multiOptions',
+						typeOptions: { loadOptionsMethod: 'getChannels' },
+						default: [],
+						description:
+							'Optionally limit events to specific channels. Leave empty for all channels. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+					},
 					{
 						displayName: 'Max Timestamp Age (Seconds)',
 						name: 'maxTimestampAgeSeconds',
@@ -152,7 +152,7 @@ export class PostcapyTrigger implements INodeType {
 	methods = {
 		loadOptions: {
 			async getChannels(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
-				const channels = await postcapyCursorRequestAll.call(this, '/channels');
+				const channels = await postcapyCursorRequest.call(this, '/channels');
 
 				return channels
 					.filter((channel) => channel.disabled !== true)
@@ -170,13 +170,14 @@ export class PostcapyTrigger implements INodeType {
 				const webhookData = this.getWorkflowStaticData('node');
 				const webhookUrl = this.getNodeWebhookUrl('default');
 				const events = this.getNodeParameter('events', []) as string[];
-				const channelIds = toIdList(this.getNodeParameter('channelIds', []));
+				const options = this.getNodeParameter('options', {}) as IDataObject;
+				const channelIds = toIdList(options.channelIds);
 
 				if (!webhookUrl || typeof webhookData.webhookId !== 'string') {
 					return false;
 				}
 
-				const webhooks = await postcapyCursorRequestAll.call(this, '/webhooks');
+				const webhooks = await postcapyCursorRequest.call(this, '/webhooks');
 				const existing = webhooks.find((webhook) => String(webhook.id) === webhookData.webhookId);
 
 				if (!existing) {
@@ -212,8 +213,8 @@ export class PostcapyTrigger implements INodeType {
 					throw new NodeOperationError(this.getNode(), 'Select at least one Postcapy webhook event');
 				}
 
-				const channelIds = toIdList(this.getNodeParameter('channelIds', []));
 				const options = this.getNodeParameter('options', {}) as IDataObject;
+				const channelIds = toIdList(options.channelIds);
 				const customName = typeof options.webhookName === 'string' ? options.webhookName.trim() : '';
 				const workflowName = this.getWorkflow().name?.trim() ?? '';
 				const resolvedName = (customName || (workflowName ? `n8n: ${workflowName}` : 'n8n trigger')).slice(

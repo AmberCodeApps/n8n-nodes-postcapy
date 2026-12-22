@@ -42,7 +42,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - name: Scan source and compiled nodes before packing
-        run: npx --yes --ignore-scripts @n8n/scan-community-package@1.6.1 .
+        run: npx --yes --ignore-scripts @n8n/scan-community-package@1.8.0 .
       - name: Pack the tested build and check entry points
         run: |
           npm pack --ignore-scripts

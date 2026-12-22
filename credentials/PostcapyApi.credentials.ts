@@ -15,7 +15,10 @@ export class PostcapyApi implements ICredentialType {
 
 	displayName = 'Postcapy API';
 
-	icon: Icon = 'file:../nodes/Postcapy/postcapy.svg';
+	icon: Icon = {
+		light: 'file:../nodes/Postcapy/postcapy.svg',
+		dark: 'file:../nodes/Postcapy/postcapy.dark.svg',
+	};
 
 	documentationUrl = 'https://postcapy.com/docs/n8n';
 
@@ -29,7 +32,7 @@ export class PostcapyApi implements ICredentialType {
 			required: true,
 			placeholder: 'pwa_…',
 			description:
-				'Create a pre-scoped key at <a href="https://postcapy.com/settings/developers?preset=n8n" target="_blank">Postcapy Settings → Developers (n8n preset)</a>. Recommended scopes: channels:read, posts:read, posts:write, media:read, media:write, media:generate, analytics:read, webhooks:read, webhooks:write.',
+				'Create a pre-scoped key at <a href="https://postcapy.com/settings/developers?preset=n8n" target="_blank">Postcapy Settings → Developers (n8n preset)</a>. Keep channels:read for the connection test. Add media:read for library searches or media:generate for image generation.',
 		},
 		{
 			displayName: 'Base URL',

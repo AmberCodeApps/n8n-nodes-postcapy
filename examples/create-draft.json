@@ -1,0 +1,51 @@
+{
+  "name": "Create a Postcapy draft for review",
+  "active": false,
+  "nodes": [
+    {
+      "id": "918688db-dda5-43ef-8289-701468864dae",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {}
+    },
+    {
+      "id": "2cf32229-afbd-4572-9b01-dadfe4a027e9",
+      "name": "Get one channel",
+      "type": "n8n-nodes-postcapy.postcapy",
+      "typeVersion": 1,
+      "position": [240, 0],
+      "parameters": {
+        "resource": "channel",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 1
+      }
+    },
+    {
+      "id": "67a30db2-b946-41de-92d2-b8cc4acf593e",
+      "name": "Save a draft",
+      "type": "n8n-nodes-postcapy.postcapy",
+      "typeVersion": 1,
+      "position": [480, 0],
+      "parameters": {
+        "resource": "post",
+        "operation": "create",
+        "inputMode": "simple",
+        "channelIds": "={{ [$json.id] }}",
+        "postAction": "draft",
+        "text": "=My first draft for {{ $json.name }} from n8n"
+      }
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [[{ "node": "Get one channel", "type": "main", "index": 0 }]]
+    },
+    "Get one channel": {
+      "main": [[{ "node": "Save a draft", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

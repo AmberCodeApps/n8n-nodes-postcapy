@@ -1,0 +1,35 @@
+{
+  "name": "Inspect failed Postcapy deliveries",
+  "active": false,
+  "nodes": [
+    {
+      "id": "477f729b-6e9d-4c63-b682-0f1226c43e7a",
+      "name": "Publishing failed",
+      "type": "n8n-nodes-postcapy.postcapyTrigger",
+      "typeVersion": 1,
+      "webhookId": "27cb73ba-a330-435e-8521-2be95a92fb7b",
+      "position": [0, 0],
+      "parameters": {
+        "events": ["publication.failed", "publication.partially_completed"]
+      }
+    },
+    {
+      "id": "45c9a50a-3695-4979-aa4b-9ea321fb49ea",
+      "name": "Get delivery details",
+      "type": "n8n-nodes-postcapy.postcapy",
+      "typeVersion": 1,
+      "position": [240, 0],
+      "parameters": {
+        "resource": "post",
+        "operation": "getDeliveries",
+        "postId": "={{ $json.data.post_group_id }}"
+      }
+    }
+  ],
+  "connections": {
+    "Publishing failed": {
+      "main": [[{ "node": "Get delivery details", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

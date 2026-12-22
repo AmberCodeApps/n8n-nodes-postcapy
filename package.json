@@ -38,6 +38,7 @@
     "prepack": "npm run build"
   },
   "files": [
+    "examples/*.json",
     "dist/credentials/*.js",
     "dist/nodes/**/*.js",
     "dist/nodes/**/*.json",
